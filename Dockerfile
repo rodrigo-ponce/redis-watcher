@@ -1,5 +1,5 @@
 # Etapa 1: Construcción del frontend
-FROM node:14 AS build-frontend
+FROM node:24 AS build-frontend
 
 WORKDIR /app/frontend
 
@@ -10,7 +10,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # Etapa 2: Configuración del backend
-FROM node:14 AS build-backend
+FROM node:24 AS build-backend
 
 WORKDIR /app/backend
 
@@ -21,7 +21,7 @@ COPY backend/ ./
 COPY --from=build-frontend /app/frontend/build /app/backend/public
 
 # Etapa 3: Imagen final
-FROM node:14
+FROM node:24
 
 WORKDIR /app
 
