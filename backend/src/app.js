@@ -1,80 +1,46 @@
-const express = require('express');
-const { createClient } = require('redis');
-const dotenv = require('dotenv');
-const path = require('path');
-const fs = require('fs');
+// Punto de entrada: carga la configuración, arranca el sondeo y el servidor HTTP.
+require('dotenv').config();
 
-const configPath = process.env.REDIS_CONFIG_PATH || './redis-config.json';
-const redisConfig = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+const { loadConfig } = require('./config');
+const { History } = require('./history');
+const { Monitor } = require('./monitor');
+const { createApp } = require('./server');
 
-dotenv.config();
+let config;
+try {
+  config = loadConfig();
+} catch (err) {
+  console.error(`Configuration error: ${err.message}`);
+  process.exit(1);
+}
 
-const app = express();
-const client = createClient({
-  url: `redis://${redisConfig.REDIS_HOST}:${redisConfig.REDIS_PORT}`,
-  password: redisConfig.REDIS_PASSWORD
+const history = new History(config.historyPoints);
+const monitor = new Monitor(config);
+monitor.subscribe(snapshot => history.add(snapshot));
+
+const app = createApp({ monitor, history, config });
+
+console.log(`Watching ${config.instances.map(i => `${i.name}${i.cluster ? ' (cluster)' : ''}`).join(', ')}`);
+if (config.basicAuth) {
+  console.log('Basic authentication enabled');
+}
+
+monitor.start();
+const server = app.listen(config.port, () => {
+  console.log(`Server running on port ${config.port}`);
 });
 
-client.connect()
-  .then(async () => {
-    console.log('Connected to Redis...');
-    await client.sendCommand(['CLIENT', 'SETNAME', 'redis-watcher']);
-  })
-  .catch(err => {
-    console.error('Could not connect to Redis:', err);
+// Docker envía SIGTERM al parar el contenedor
+let shuttingDown = false;
+function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`${signal} received, shutting down`);
+  server.closeAllConnections?.(); // cierra los streams abiertos
+  server.close(() => {
+    monitor.stop().finally(() => process.exit(0));
   });
-
-app.use(express.static(path.join(__dirname, '../public')));
-
-app.get('/api/connections', async (req, res) => {
-  try {
-    const result = await client.sendCommand(['CLIENT', 'LIST']);
-    const clients = result.split('\n').filter(line => line).map(line => {
-      const client = {};
-      line.split(' ').forEach(field => {
-        const [key, value] = field.split('=');
-        client[key] = value;
-      });
-      return client;
-    });
-
-    const groupedClients = clients.reduce((acc, client) => {
-      const appName = client.name ? client.name.split(':')[0] : 'unknown';
-      if (!acc[appName]) {
-        acc[appName] = { active: 0, inactive: 0, ageSum: 0, idleSum: 0, clients: [] };
-      }
-      acc[appName].clients.push(client);
-      acc[appName].ageSum += parseInt(client.age, 10);
-      acc[appName].idleSum += parseInt(client.idle, 10);
-      if (client.flags.includes('N')) {
-        acc[appName].inactive += 1;
-      } else {
-        acc[appName].active += 1;
-      }
-      return acc;
-    }, {});
-
-    const sortedGroupedClients = Object.keys(groupedClients).sort().reduce((acc, appName) => {
-      const app = groupedClients[appName];
-      const count = app.clients.length;
-      app.ageAvg = (app.ageSum / count).toFixed(2);
-      app.idleAvg = (app.idleSum / count).toFixed(2);
-      app.totalConnections = count;
-      acc[appName] = app;
-      return acc;
-    }, {});
-
-    res.json(sortedGroupedClients);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-app.get('*', (req, res) => {
-  res.sendFile(path.join(__dirname, '../public', 'index.html'));
-});
-
-const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
+  setTimeout(() => process.exit(0), 5000).unref();
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
