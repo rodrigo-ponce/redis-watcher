@@ -27,6 +27,7 @@ jspm_packages/
 
 # Production
 /build
+frontend/build/
 
 # Coverage directories
 coverage/
