@@ -3,24 +3,37 @@
   font-family: Arial, sans-serif;
 }
 
-.chart-card {
-  background-color: #ffffff;
-  border: 1px solid #ddd;
-  border-radius: 10px;
-  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-  width: 100%;
-  max-width: 700px;
-  padding: 10px; /* Reducir el padding */
-  text-align: left;
-  margin-top: 20px;
-  margin: 0 auto;
+h1 {
+  text-align: center;
+  margin: 0 0 20px;
+  color: #2c3e50;
+  font-weight: 300;
 }
 
-.chart-container {
-  width: 100%; /* Ajustar el ancho del contenedor */
+.instance-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 15px;
 }
 
-.chart-container canvas {
-  width: 100% !important; /* Asegurarse de que el canvas ocupe todo el contenedor */
-  height: 400px; /* Ajustar la altura del gráfico */
+.instance-tab {
+  padding: 6px 14px;
+  border: 1px solid #ccd6dd;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #2c3e50;
+  font: inherit;
+  cursor: pointer;
+}
+
+.instance-tab.selected {
+  border-color: #2980b9;
+  background: #2980b9;
+  color: #ffffff;
+}
+
+.instance-tab.failing::after {
+  content: ' ⚠';
 }

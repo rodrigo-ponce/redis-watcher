@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Audit dependencies
+        run: npm audit --audit-level=high
+
+  docker:
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          push: false
+          tags: redis-watcher:ci
+      - name: Smoke test
+        run: |
+          # Sin Redis disponible: el servidor debe arrancar y responder al health check igualmente
+          docker run -d --name watcher -p 5000:5000 -e REDIS_URL=redis://127.0.0.1:1 redis-watcher:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:5000/health; then
+              curl -fsS http://127.0.0.1:5000/ | grep -q '<title>Redis Watcher</title>'
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs watcher
+          exit 1

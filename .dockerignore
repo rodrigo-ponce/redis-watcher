@@ -1,0 +1,12 @@
+**/node_modules
+**/build
+backend/public
+backend/test
+backend/.env
+.env
+.git
+.github
+.claude
+config
+test
+*.md

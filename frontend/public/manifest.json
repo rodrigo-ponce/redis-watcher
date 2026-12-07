@@ -1,6 +1,6 @@
 {
-  "short_name": "React App",
-  "name": "Create React App Sample",
+  "short_name": "Redis Watcher",
+  "name": "Redis Watcher",
   "icons": [
     {
       "src": "favicon.ico",
